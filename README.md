@@ -15,8 +15,11 @@ npm install
 # Install Playwright browsers
 npx playwright install chromium
 
-# Start the server
+# Start the HTTP server
 npm run dev
+
+# Or start as MCP server
+npx tsx src/index.ts --mcp
 ```
 
 ## Architecture
@@ -24,8 +27,8 @@ npm run dev
 ```
 Agent → HTTP/MCP → Router → AuthZ → Runner → Skill → Audit
                                               ├── Browser (Playwright)
-                                              ├── REST API
-                                              └── Email
+                                              ├── REST API (fetch)
+                                              └── Email (nodemailer)
 ```
 
 ### Core Modules
@@ -37,6 +40,14 @@ Agent → HTTP/MCP → Router → AuthZ → Runner → Skill → Audit
 | **Skill Runner** | Execution with timeout + retry |
 | **Skill Registry** | Plugin registration & lookup |
 | **Audit Logger** | Full audit trail with sensitive data redaction |
+
+### Built-in Skills
+
+| Skill | Category | Description |
+|-------|----------|-------------|
+| **BrowserSkill** | `browser` | Playwright-based browser automation |
+| **RestApiSkill** | `api` | REST API caller with auth management |
+| **EmailSkill** | `notification` | Email sending via SMTP |
 
 ## HTTP API
 
@@ -67,6 +78,43 @@ curl -X POST http://localhost:3100/api/v1/execute \
   }'
 ```
 
+### REST API Example
+
+```bash
+curl -X POST http://localhost:3100/api/v1/execute \
+  -H "Content-Type: application/json" \
+  -d '{
+    "skill": "rest-api",
+    "params": {
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://api.example.com/data",
+          "body": { "name": "Alice" },
+          "auth": { "type": "bearer", "token": "your-token" }
+        }
+      ]
+    },
+    "userId": "user-1",
+    "sessionId": "session-1"
+  }'
+```
+
+## MCP Integration
+
+Agent Hands can run as an MCP Server. Each skill is exposed as an MCP Tool:
+
+```bash
+# Start as MCP server
+npx tsx src/index.ts --mcp
+```
+
+Tools registered:
+- `browser_execute` — Execute browser automation actions
+- `rest-api_execute` — Execute REST API requests
+- `email_execute` — Send emails
+- `list_skills` — List all available skills
+
 ## Browser Actions
 
 | Action | Description | Target |
@@ -79,6 +127,14 @@ curl -X POST http://localhost:3100/api/v1/execute \
 | `screenshot` | Capture page | (unused) |
 | `waitFor` | Wait for element | CSS selector |
 | `extract` | Extract text/attribute | CSS selector |
+
+## REST API Auth Types
+
+| Type | Config | Description |
+|------|--------|-------------|
+| `bearer` | `{ type: "bearer", token: "..." }` | Bearer token auth |
+| `apikey` | `{ type: "apikey", headerName: "X-Key", keyValue: "..." }` | API key in header |
+| `basic` | `{ type: "basic", username: "...", password: "..." }` | Basic auth |
 
 ## Authorization
 
@@ -121,7 +177,7 @@ See `agenthands.config.json`:
 ## Testing
 
 ```bash
-npm test               # Run all tests
+npm test               # Run all tests (119 tests)
 npm run test:watch     # Watch mode
 npm run test:coverage  # Coverage report
 npm run lint           # Lint check
@@ -132,21 +188,25 @@ npm run build          # TypeScript build
 
 ```
 src/
-├── core/          # Engine, Router, AuthZ, Runner, Registry
-├── skills/        # Skill plugins (Browser, etc.)
-│   ├── types.ts   # ISkill interface
-│   └── browser/   # Playwright-based browser skill
-├── audit/         # Audit logging, redaction, JSONL store
-├── interfaces/    # HTTP API (Fastify), MCP (Phase 2)
-├── config/        # Zod schema + loader
-└── index.ts       # Entry point
+├── core/              # Engine, Router, AuthZ, Runner, Registry
+├── skills/            # Skill plugins
+│   ├── types.ts       # ISkill interface & core types
+│   ├── browser/       # Playwright-based browser skill
+│   ├── rest-api/      # REST API caller skill
+│   └── email/         # Email sending skill
+├── audit/             # Audit logging, redaction, JSONL store
+├── interfaces/
+│   ├── http/          # Fastify HTTP API
+│   └── mcp/           # MCP Server adapter
+├── config/            # Zod schema + loader
+└── index.ts           # Entry point (HTTP/MCP/CLI)
 ```
 
 ## Roadmap
 
 - [x] **Phase 1**: Core engine + BrowserSkill + HTTP API + Audit
-- [ ] **Phase 2**: RestApiSkill + EmailSkill + MCP Server adapter
-- [ ] **Phase 3**: Custom Skill SDK + Dashboard + Multi-user sessions
+- [x] **Phase 2**: RestApiSkill + EmailSkill + MCP Server adapter
+- [ ] **Phase 3**: Custom Skill SDK + Dashboard + Multi-user sessions + Rate limiting
 
 ## License
 
